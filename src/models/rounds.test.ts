@@ -12,19 +12,30 @@ test('validates bilingual passage and open-ended question documents', () => {
     active_status: true,
     difficulty: 0,
     is_placeholder: true,
+    image_placeholder: {
+      en: 'Insert the scene picture from page 26.',
+      fil: 'Ilagay ang larawan ng eksena mula sa pahina 26.',
+    },
     title: { en: 'The Seed', fil: 'Ang Binhi' },
     passage: { en: 'A seed grows.', fil: 'Lumalaki ang binhi.' },
   });
   const question = parseOpenEndedQuestion('question_1', {
     active_status: true,
     difficulty: 0,
+    is_placeholder: true,
+    image_placeholder: {
+      en: 'Insert the scene picture from page 26.',
+      fil: 'Ilagay ang larawan ng eksena mula sa pahina 26.',
+    },
     prompt: { en: 'What would you grow?', fil: 'Ano ang itatanim mo?' },
     hints: { en: 'A plant, or another idea.', fil: 'Halaman o ibang ideya.' },
   });
 
   assert.equal(passage.passage.en, 'A seed grows.');
   assert.equal(passage.is_placeholder, true);
+  assert.equal(passage.image_placeholder?.fil, 'Ilagay ang larawan ng eksena mula sa pahina 26.');
   assert.equal(question.hints?.fil, 'Halaman o ibang ideya.');
+  assert.equal(question.image_placeholder?.en, 'Insert the scene picture from page 26.');
   assert.equal(question.answerKeywords, undefined);
 });
 
@@ -33,9 +44,20 @@ test('accepts A2 difficulty 3 for placeholder rounds', () => {
     difficulty: 3,
     passageIds: ['passage_1', 'passage_2', 'passage_3'],
     questionIds: Array.from({ length: 7 }, (_, index) => `question_${index + 1}`),
+    itemOrder: [
+      { kind: 'openEndedQuestion', id: 'question_1' },
+      { kind: 'readingPassage', id: 'passage_1' },
+      ...Array.from({ length: 6 }, (_, index) => ({
+        kind: 'openEndedQuestion',
+        id: `question_${index + 2}`,
+      })),
+      { kind: 'readingPassage', id: 'passage_2' },
+      { kind: 'readingPassage', id: 'passage_3' },
+    ],
   });
 
   assert.equal(template.difficulty, 3);
+  assert.equal(template.itemOrder?.[0].kind, 'openEndedQuestion');
 });
 
 test('rejects round templates that do not contain three unique passages and seven questions', () => {
@@ -54,6 +76,22 @@ test('rejects round templates that do not contain three unique passages and seve
       questionIds: ['question_1', 'question_2', 'question_3', 'question_4', 'question_5', 'question_6', 'question_6'],
     }),
     /seven unique question IDs/u,
+  );
+  assert.throws(
+    () => parseRoundTemplate('invalid-order-template', {
+      difficulty: 1,
+      passageIds: ['passage_1', 'passage_2', 'passage_3'],
+      questionIds: Array.from({ length: 7 }, (_, index) => `question_${index + 1}`),
+      itemOrder: [
+        { kind: 'readingPassage', id: 'passage_1' },
+        { kind: 'readingPassage', id: 'passage_1' },
+        ...Array.from({ length: 8 }, (_, index) => ({
+          kind: 'openEndedQuestion',
+          id: `question_${index + 1}`,
+        })),
+      ],
+    }),
+    /itemOrder must reference each configured item once/u,
   );
 });
 

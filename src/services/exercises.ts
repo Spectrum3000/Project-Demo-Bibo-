@@ -56,6 +56,18 @@ export async function loadRound(difficulty: Difficulty): Promise<RoundDefinition
     ...passages.map((content) => ({ kind: 'readingPassage' as const, content })),
     ...questions.map((content) => ({ kind: 'openEndedQuestion' as const, content })),
   ];
+  const itemsByReference = new Map(
+    items.map((item) => [`${item.kind}:${item.content.id}`, item]),
+  );
+  const orderedItems = template.itemOrder
+    ? template.itemOrder.map((reference) => {
+        const item = itemsByReference.get(`${reference.kind}:${reference.id}`);
+        if (!item) {
+          throw new Error(`Round template "${template.id}" references an item that was not loaded.`);
+        }
+        return item;
+      })
+    : items;
 
-  return { id: template.id, difficulty, items };
+  return { id: template.id, difficulty, items: orderedItems };
 }

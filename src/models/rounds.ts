@@ -14,6 +14,7 @@ export type ReadingPassage = {
   active_status: true;
   difficulty: Difficulty;
   is_placeholder?: boolean;
+  image_placeholder?: LocalizedText;
   title: LocalizedText;
   passage: LocalizedText;
 };
@@ -23,6 +24,7 @@ export type OpenEndedQuestion = {
   active_status: true;
   difficulty: Difficulty;
   is_placeholder?: boolean;
+  image_placeholder?: LocalizedText;
   prompt: LocalizedText;
   hints?: LocalizedText;
   answerKeywords?: LocalizedKeywords;
@@ -34,6 +36,12 @@ export type RoundTemplate = {
   difficulty: Difficulty;
   passageIds: string[];
   questionIds: string[];
+  itemOrder?: RoundItemReference[];
+};
+
+export type RoundItemReference = {
+  kind: RoundItem['kind'];
+  id: string;
 };
 
 export type RoundItem =
@@ -133,6 +141,10 @@ export function parseReadingPassage(id: string, value: unknown): ReadingPassage 
     active_status: true,
     difficulty: parseDifficulty(value.difficulty, `Reading passage "${id}"`),
     is_placeholder: parsePlaceholderFlag(value.is_placeholder, `Reading passage "${id}"`),
+    image_placeholder: parseOptionalLocalizedText(
+      value.image_placeholder,
+      `Reading passage "${id}" image_placeholder`,
+    ),
     title: parseLocalizedText(value.title, `Reading passage "${id}" title`),
     passage: parseLocalizedText(value.passage, `Reading passage "${id}" passage`),
   };
@@ -150,6 +162,10 @@ export function parseOpenEndedQuestion(
     active_status: true,
     difficulty: parseDifficulty(value.difficulty, `Open-ended question "${id}"`),
     is_placeholder: parsePlaceholderFlag(value.is_placeholder, `Open-ended question "${id}"`),
+    image_placeholder: parseOptionalLocalizedText(
+      value.image_placeholder,
+      `Open-ended question "${id}" image_placeholder`,
+    ),
     prompt: parseLocalizedText(value.prompt, `Open-ended question "${id}" prompt`),
     hints: parseOptionalLocalizedText(value.hints, `Open-ended question "${id}" hints`),
     answerKeywords: parseOptionalLocalizedKeywords(
@@ -186,7 +202,44 @@ export function parseRoundTemplate(id: string, value: unknown): RoundTemplate {
   ) {
     throw new Error(`Round template "${id}" must contain seven unique question IDs.`);
   }
-  return { id, difficulty, passageIds, questionIds };
+
+  let itemOrder: RoundItemReference[] | undefined;
+  if (value.itemOrder !== undefined) {
+    if (
+      !Array.isArray(value.itemOrder)
+      || value.itemOrder.length !== passageIds.length + questionIds.length
+    ) {
+      throw new Error(`Round template "${id}" itemOrder must contain all ten round items.`);
+    }
+
+    const seenItems = new Set<string>();
+    itemOrder = value.itemOrder.map((item) => {
+      if (
+        !isRecord(item)
+        || (item.kind !== 'readingPassage' && item.kind !== 'openEndedQuestion')
+        || typeof item.id !== 'string'
+        || item.id.trim().length === 0
+      ) {
+        throw new Error(`Round template "${id}" itemOrder contains an invalid item reference.`);
+      }
+
+      const expectedIds = item.kind === 'readingPassage' ? passageIds : questionIds;
+      const key = `${item.kind}:${item.id}`;
+      if (!expectedIds.includes(item.id) || seenItems.has(key)) {
+        throw new Error(`Round template "${id}" itemOrder must reference each configured item once.`);
+      }
+      seenItems.add(key);
+      return { kind: item.kind, id: item.id };
+    });
+  }
+
+  return {
+    id,
+    difficulty,
+    passageIds,
+    questionIds,
+    ...(itemOrder ? { itemOrder } : {}),
+  };
 }
 
 function average(values: number[]): number {

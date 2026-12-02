@@ -100,6 +100,7 @@ export function useBiboViewModel() {
       ? currentItem.content.passage[language]
       : currentItem.content.prompt[language]
     : '';
+  const currentImagePlaceholder = currentItem?.content.image_placeholder?.[language] ?? '';
 
   useEffect(() => {
     if (!isRecording) return undefined;
@@ -430,6 +431,7 @@ export function useBiboViewModel() {
     currentItem,
     currentPart,
     currentPrompt,
+    currentImagePlaceholder,
     currentTranscript,
     currentDuration,
     recognitionUnavailable,

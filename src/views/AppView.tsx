@@ -80,6 +80,7 @@ function BiboApp() {
               part={vm.currentPart}
               language={vm.language}
               promptText={vm.currentPrompt}
+              imagePlaceholder={vm.currentImagePlaceholder}
               transcript={vm.currentTranscript}
               elapsedSeconds={vm.currentDuration}
               stepNumber={vm.itemIndex + 1}
@@ -254,6 +255,7 @@ function PracticeScreen({
   part,
   language,
   promptText,
+  imagePlaceholder,
   transcript,
   elapsedSeconds,
   stepNumber,
@@ -276,6 +278,7 @@ function PracticeScreen({
   part: Part;
   language: Language;
   promptText: string;
+  imagePlaceholder: string;
   transcript: string;
   elapsedSeconds: number;
   stepNumber: number;
@@ -338,6 +341,18 @@ function PracticeScreen({
           />
         ))}
       </View>
+
+      {!!imagePlaceholder && (
+        <View style={styles.imagePlaceholderCard}>
+          <Text style={styles.imagePlaceholderIcon}>🖼️</Text>
+          <View style={styles.imagePlaceholderCopy}>
+            <Text style={styles.imagePlaceholderLabel}>
+              {english ? 'IMAGE NEEDED' : 'KAILANGAN NG LARAWAN'}
+            </Text>
+            <Text style={styles.imagePlaceholderText}>{imagePlaceholder}</Text>
+          </View>
+        </View>
+      )}
 
       <View style={styles.promptCard}>
         <Text style={styles.promptAvatar}>{passagePart ? '📖' : '💬'}</Text>
@@ -1157,6 +1172,35 @@ const styles = StyleSheet.create({
     shadowRadius: 9,
     shadowOffset: { width: 0, height: 5 },
     elevation: 2,
+  },
+  imagePlaceholderCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 12,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#D5C9F0',
+    backgroundColor: '#F6F1FF',
+  },
+  imagePlaceholderIcon: {
+    fontSize: 24,
+  },
+  imagePlaceholderCopy: {
+    flex: 1,
+  },
+  imagePlaceholderLabel: {
+    color: colors.purpleDark,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  imagePlaceholderText: {
+    marginTop: 4,
+    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 19,
   },
   promptAvatar: {
     width: 42,
