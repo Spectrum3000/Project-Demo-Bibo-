@@ -8,3 +8,4 @@ editDatabase/*
 !editDatabase/
 !editDatabase/bulkEdit.js
 !editDatabase/DATABASE_IMPORT_GUIDE.md
+ReferenceFolder/

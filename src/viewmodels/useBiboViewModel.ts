@@ -6,11 +6,13 @@ import {
   type Language,
 } from '../models/prompts';
 import {
+  nextRoundItemIndex,
   summarizeRound,
   type RoundDefinition,
   type RoundItem,
   type RoundItemResult,
   type RoundSummary,
+  type RoundTemplate,
 } from '../models/rounds';
 import {
   computeInteractionScore,
@@ -20,7 +22,7 @@ import {
   updateDifficulty,
   type TargetLanguage,
 } from '../models/scoring';
-import { loadRound } from '../services/exercises';
+import { loadRound, loadRoundTemplates } from '../services/exercises';
 
 type RecognitionResultEvent = {
   results: Array<{ transcript: string }>;
@@ -43,7 +45,15 @@ type SpeechRecognitionEventListener = (
   event: RecognitionResultEvent | RecognitionErrorEvent | undefined,
 ) => void;
 
-export type Screen = 'home' | 'passage' | 'question' | 'results';
+export type Screen =
+  | 'welcome'
+  | 'home'
+  | 'exercises'
+  | 'account'
+  | 'passage'
+  | 'question'
+  | 'itemResults'
+  | 'results';
 export type Part = 'passage' | 'question';
 
 let ExpoSpeechRecognitionModule: SpeechRecognitionModule | null = null;
@@ -71,7 +81,7 @@ function partForItem(item: RoundItem): Part {
 }
 
 export function useBiboViewModel() {
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>('welcome');
   const [language, setLanguage] = useState<Language>('en');
   const [difficulty, setDifficulty] = useState<Difficulty>(0);
   const [nextDifficulty, setNextDifficulty] = useState<Difficulty>(0);
@@ -79,19 +89,25 @@ export function useBiboViewModel() {
   const [rollingAverage, setRollingAverage] = useState(0);
   const [roundNumber, setRoundNumber] = useState(0);
   const [round, setRound] = useState<RoundDefinition | null>(null);
+  const [roundTemplates, setRoundTemplates] = useState<RoundTemplate[]>([]);
   const [itemIndex, setItemIndex] = useState(0);
   const [itemResults, setItemResults] = useState<RoundItemResult[]>([]);
+  const [currentItemResult, setCurrentItemResult] = useState<RoundItemResult | null>(null);
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
+  const [completedRoundSummaries, setCompletedRoundSummaries] = useState<RoundSummary[]>([]);
   const [currentTranscript, setCurrentTranscript] = useState('');
   const [currentDuration, setCurrentDuration] = useState(0);
   const [recognitionUnavailable, setRecognitionUnavailable] = useState(false);
   const [isLoadingRound, setIsLoadingRound] = useState(false);
+  const [isLoadingTemplates, setIsLoadingTemplates] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isRecognitionStopping, setIsRecognitionStopping] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [message, setMessage] = useState('');
   const activePart = useRef<Part | null>(null);
   const startedAt = useRef(0);
+  const finishedItemKey = useRef<string | null>(null);
+  const continuedItemKey = useRef<string | null>(null);
 
   const currentItem = round?.items[itemIndex] ?? null;
   const currentPart = currentItem ? partForItem(currentItem) : null;
@@ -146,7 +162,7 @@ export function useBiboViewModel() {
     setIsRecognitionStopping(false);
   });
 
-  async function startRound() {
+  async function startRound(template?: RoundTemplate) {
     if (isLoadingRound) return;
     if (isRecording || isRecognitionStopping) {
       setMessage('Wait for speech recognition to stop before starting a new round.');
@@ -155,13 +171,22 @@ export function useBiboViewModel() {
     Speech.stop();
     setIsSpeaking(false);
     setMessage('');
+    finishedItemKey.current = null;
+    continuedItemKey.current = null;
     setIsLoadingRound(true);
-    setScreen('home');
+    const roundDifficulty = template?.difficulty ?? difficulty;
+    setScreen(template ? 'exercises' : 'home');
     try {
-      const loadedRound = await loadRound(difficulty);
+      const loadedRound = await loadRound(roundDifficulty, template?.id);
+      if (roundDifficulty !== difficulty) {
+        setRecentRoundScores([]);
+        setRollingAverage(0);
+      }
+      setDifficulty(roundDifficulty);
       setRound(loadedRound);
       setItemIndex(0);
       setItemResults([]);
+      setCurrentItemResult(null);
       setRoundSummary(null);
       setCurrentTranscript('');
       setCurrentDuration(0);
@@ -173,6 +198,22 @@ export function useBiboViewModel() {
       setMessage(`Could not load a round: ${detail}`);
     } finally {
       setIsLoadingRound(false);
+    }
+  }
+
+  async function openExercises() {
+    setScreen('exercises');
+    setMessage('');
+    if (roundTemplates.length > 0 || isLoadingTemplates) return;
+
+    setIsLoadingTemplates(true);
+    try {
+      setRoundTemplates(await loadRoundTemplates());
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Unknown Firestore error.';
+      setMessage(`Could not load exercises: ${detail}`);
+    } finally {
+      setIsLoadingTemplates(false);
     }
   }
 
@@ -259,7 +300,10 @@ export function useBiboViewModel() {
   }
 
   function finishCurrentItem() {
-    if (!round || !currentItem || isRecording || isRecognitionStopping) return;
+    if (!round || !currentItem || isRecording || isRecognitionStopping || screen === 'itemResults') return;
+    const itemKey = `${round.id}:${itemIndex}`;
+    if (finishedItemKey.current === itemKey) return;
+    finishedItemKey.current = itemKey;
     const result: RoundItemResult = {
       kind: currentItem.kind,
       id: currentItem.content.id,
@@ -299,12 +343,21 @@ export function useBiboViewModel() {
 
     const updatedResults = [...itemResults, result];
     setItemResults(updatedResults);
+    setCurrentItemResult(result);
     setMessage('');
+    setScreen('itemResults');
+  }
 
-    if (itemIndex + 1 < round.items.length) {
-      const nextIndex = itemIndex + 1;
+  function continueAfterItemResult() {
+    if (!round || !currentItemResult || isRecording || isRecognitionStopping) return;
+    const itemKey = `${round.id}:${itemIndex}`;
+    if (continuedItemKey.current === itemKey) return;
+    continuedItemKey.current = itemKey;
+    const nextIndex = nextRoundItemIndex(itemIndex, round.items.length);
+    if (nextIndex !== null) {
       const nextItem = round.items[nextIndex];
       setItemIndex(nextIndex);
+      setCurrentItemResult(null);
       setCurrentTranscript('');
       setCurrentDuration(0);
       setRecognitionUnavailable(false);
@@ -316,9 +369,10 @@ export function useBiboViewModel() {
       roundNumber,
       round.id,
       round.difficulty,
-      updatedResults,
+      itemResults,
     );
     setRoundSummary(summary);
+    setCompletedRoundSummaries((completed) => [...completed, summary]);
     if (summary.vocabularyAverage && round.difficulty === 0) {
       const placement = diagnosticPlacementForBand(summary.vocabularyAverage.band);
       setRecentRoundScores([]);
@@ -437,7 +491,9 @@ export function useBiboViewModel() {
     recognitionUnavailable,
     itemIndex,
     itemResults,
+    currentItemResult,
     roundSummary,
+    completedRoundSummaries,
     isLoadingRound,
     isRecording,
     isRecognitionStopping,
@@ -446,8 +502,12 @@ export function useBiboViewModel() {
     setMessage,
     adaptiveHint,
     localizedDifficulty,
+    roundTemplates,
+    isLoadingTemplates,
     startRound,
+    openExercises,
     finishCurrentItem,
+    continueAfterItemResult,
     toggleRecording,
     playText,
     resumeCurrentItem,

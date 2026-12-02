@@ -196,11 +196,11 @@ export function parseRoundTemplate(id: string, value: unknown): RoundTemplate {
   }
   if (
     !Array.isArray(questionIds)
-    || questionIds.length !== 7
+    || questionIds.length !== 3
     || !questionIds.every((item) => typeof item === 'string' && item.trim().length > 0)
     || new Set(questionIds).size !== questionIds.length
   ) {
-    throw new Error(`Round template "${id}" must contain seven unique question IDs.`);
+    throw new Error(`Round template "${id}" must contain three unique question IDs.`);
   }
 
   let itemOrder: RoundItemReference[] | undefined;
@@ -209,7 +209,7 @@ export function parseRoundTemplate(id: string, value: unknown): RoundTemplate {
       !Array.isArray(value.itemOrder)
       || value.itemOrder.length !== passageIds.length + questionIds.length
     ) {
-      throw new Error(`Round template "${id}" itemOrder must contain all ten round items.`);
+      throw new Error(`Round template "${id}" itemOrder must contain all six round items.`);
     }
 
     const seenItems = new Set<string>();
@@ -240,6 +240,29 @@ export function parseRoundTemplate(id: string, value: unknown): RoundTemplate {
     questionIds,
     ...(itemOrder ? { itemOrder } : {}),
   };
+}
+
+export function orderRoundItems(
+  template: RoundTemplate,
+  items: RoundItem[],
+): RoundItem[] {
+  if (!template.itemOrder) return items;
+
+  const itemsByReference = new Map(
+    items.map((item) => [`${item.kind}:${item.content.id}`, item]),
+  );
+  return template.itemOrder.map((reference) => {
+    const item = itemsByReference.get(`${reference.kind}:${reference.id}`);
+    if (!item) {
+      throw new Error(`Round template "${template.id}" references an item that was not loaded.`);
+    }
+    return item;
+  });
+}
+
+export function nextRoundItemIndex(itemIndex: number, itemCount: number): number | null {
+  const nextIndex = itemIndex + 1;
+  return nextIndex < itemCount ? nextIndex : null;
 }
 
 function average(values: number[]): number {

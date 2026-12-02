@@ -256,44 +256,36 @@ function buildRecords() {
   const records = [];
   const templateIds = [];
   for (const round of rounds) {
-    if (round.passages.length !== 3 || round.questions.length !== 7) {
-      throw new Error(`Set ${round.variant}, difficulty ${round.difficulty} must have three passages and seven questions.`);
+    if (round.passages.length !== 3 || round.questions.length < 3) {
+      throw new Error(`Set ${round.variant}, difficulty ${round.difficulty} must have three passages and at least three questions.`);
     }
 
-    const passages = round.passages.map((content, index) => ({
+    const passages = round.passages.map((_, index) => ({
       id: documentId(round, 'passage', index),
-      data: {
-        active_status: true,
-        difficulty: round.difficulty,
-        title: content.title,
-        passage: content.passage,
-      },
     }));
-    const questions = round.questions.map((content, index) => ({
+    const questions = round.questions.map((_, index) => ({
       id: documentId(round, 'question', index),
-      data: {
-        active_status: true,
-        difficulty: round.difficulty,
-        prompt: content.prompt,
-        answerKeywords: content.answerKeywords,
-        relevanceKeywords: content.relevanceKeywords,
-      },
     }));
-    const templateId = `speaking_v${round.variant}_d${round.difficulty}_${round.level}_template`;
-    templateIds.push(templateId);
-    records.push(
-      ...passages.map(({ id, data }) => ({ collection: 'readingPassages', id, data })),
-      ...questions.map(({ id, data }) => ({ collection: 'openEndedQuestions', id, data })),
-      {
+
+    const baseTemplateId = `speaking_v${round.variant}_d${round.difficulty}_${round.level}_template`;
+    for (let rotation = 0; rotation < questions.length; rotation++) {
+      const templateId = rotation === 0
+        ? baseTemplateId
+        : `${baseTemplateId}_${String(rotation + 1).padStart(2, '0')}`;
+      const questionIds = Array.from({ length: 3 }, (_, index) =>
+        questions[(rotation + index) % questions.length].id,
+      );
+      templateIds.push(templateId);
+      records.push({
         collection: 'roundTemplates',
         id: templateId,
         data: {
           difficulty: round.difficulty,
           passageIds: passages.map(({ id }) => id),
-          questionIds: questions.map(({ id }) => id),
+          questionIds,
         },
-      },
-    );
+      });
+    }
   }
   return { records, templateIds };
 }
@@ -331,27 +323,14 @@ function validateRecords(records) {
     if (seenPaths.has(recordPath)) throw new Error(`Duplicate document ID: ${recordPath}`);
     seenPaths.add(recordPath);
 
-    if (record.collection === 'readingPassages') {
-      assertLocalizedText(record.data.title, `${recordPath} title`);
-      assertLocalizedText(record.data.passage, `${recordPath} passage`);
-      if ('is_placeholder' in record.data || 'image_placeholder' in record.data) {
-        throw new Error(`${recordPath} must be a complete passage, not a placeholder.`);
-      }
-    } else if (record.collection === 'openEndedQuestions') {
-      assertLocalizedText(record.data.prompt, `${recordPath} prompt`);
-      assertLocalizedKeywords(record.data.answerKeywords, `${recordPath} answerKeywords`);
-      assertLocalizedKeywords(record.data.relevanceKeywords, `${recordPath} relevanceKeywords`);
-      if ('is_placeholder' in record.data || 'image_placeholder' in record.data) {
-        throw new Error(`${recordPath} must not be marked as a placeholder.`);
-      }
-    } else if (record.collection === 'roundTemplates') {
+    if (record.collection === 'roundTemplates') {
       if (
         record.data.passageIds.length !== 3
         || new Set(record.data.passageIds).size !== 3
-        || record.data.questionIds.length !== 7
-        || new Set(record.data.questionIds).size !== 7
+        || record.data.questionIds.length !== 3
+        || new Set(record.data.questionIds).size !== 3
       ) {
-        throw new Error(`${recordPath} must reference three unique passages and seven unique questions.`);
+        throw new Error(`${recordPath} must reference three unique passages and three unique questions.`);
       }
     } else {
       throw new Error(`Unsupported collection: ${record.collection}`);
@@ -374,32 +353,7 @@ function arraysEqual(left, right) {
     && left.every((value, index) => value === right[index]);
 }
 
-function sameFields(data, expected) {
-  const actualKeys = Object.keys(data).sort();
-  const expectedKeys = Object.keys(expected).sort();
-  return arraysEqual(actualKeys, expectedKeys);
-}
-
 function matchesRecord(record, data) {
-  if (!sameFields(data, record.data)) return false;
-  if (record.collection === 'readingPassages') {
-    return data.active_status === true
-      && data.difficulty === record.data.difficulty
-      && data.title?.en === record.data.title.en
-      && data.title?.fil === record.data.title.fil
-      && data.passage?.en === record.data.passage.en
-      && data.passage?.fil === record.data.passage.fil;
-  }
-  if (record.collection === 'openEndedQuestions') {
-    return data.active_status === true
-      && data.difficulty === record.data.difficulty
-      && data.prompt?.en === record.data.prompt.en
-      && data.prompt?.fil === record.data.prompt.fil
-      && arraysEqual(data.answerKeywords?.en, record.data.answerKeywords.en)
-      && arraysEqual(data.answerKeywords?.fil, record.data.answerKeywords.fil)
-      && arraysEqual(data.relevanceKeywords?.en, record.data.relevanceKeywords.en)
-      && arraysEqual(data.relevanceKeywords?.fil, record.data.relevanceKeywords.fil);
-  }
   return data.difficulty === record.data.difficulty
     && arraysEqual(data.passageIds, record.data.passageIds)
     && arraysEqual(data.questionIds, record.data.questionIds);
@@ -425,60 +379,99 @@ function checkManagedReplacement(record, snapshot) {
   if (!snapshot.exists) return;
   const data = snapshot.data();
   const context = snapshot.ref.path;
-  if (
-    data.difficulty !== record.data.difficulty
-    || (record.collection !== 'roundTemplates' && data.active_status !== true)
-  ) {
+  if (record.collection !== 'roundTemplates' || data.difficulty !== record.data.difficulty) {
     throw new Error(`Refusing to replace unexpected document ${context}.`);
   }
+}
 
-  if (record.collection === 'readingPassages') {
-    const existingPlaceholder = data.is_placeholder === true;
-    const alreadyUpdated = data.title?.en === record.data.title.en
-      && data.passage?.en === record.data.passage.en
-      && data.is_placeholder !== true;
-    if (!existingPlaceholder && !alreadyUpdated) {
-      throw new Error(`Refusing to replace non-placeholder passage ${context}.`);
-    }
-  } else if (record.collection === 'openEndedQuestions') {
-    const existingUnscoredPrototype = data.is_placeholder === true
-      || (data.answerKeywords === undefined && data.relevanceKeywords === undefined);
-    const alreadyUpdated = data.prompt?.en === record.data.prompt.en
-      && JSON.stringify(data.answerKeywords) === JSON.stringify(record.data.answerKeywords)
-      && JSON.stringify(data.relevanceKeywords) === JSON.stringify(record.data.relevanceKeywords);
-    if (!existingUnscoredPrototype && !alreadyUpdated) {
-      throw new Error(`Refusing to replace scored question ${context}.`);
-    }
-  } else if (
-    data.difficulty !== record.data.difficulty
-    || !arraysEqual(data.passageIds, record.data.passageIds)
-    || !arraysEqual(data.questionIds, record.data.questionIds)
-  ) {
-    throw new Error(`Refusing to replace unexpected round template ${context}.`);
+function filterItemOrder(itemOrder, passageIds, questionIds, context) {
+  if (!Array.isArray(itemOrder)) {
+    throw new Error(`${context} itemOrder must be an array when present.`);
   }
+  const selected = new Set([
+    ...passageIds.map((id) => `readingPassage:${id}`),
+    ...questionIds.map((id) => `openEndedQuestion:${id}`),
+  ]);
+  const filtered = itemOrder.filter((reference) => {
+    if (
+      !reference
+      || (reference.kind !== 'readingPassage' && reference.kind !== 'openEndedQuestion')
+      || typeof reference.id !== 'string'
+    ) {
+      throw new Error(`${context} contains an invalid itemOrder entry.`);
+    }
+    return selected.has(`${reference.kind}:${reference.id}`);
+  });
+  const keys = filtered.map((reference) => `${reference.kind}:${reference.id}`);
+  if (
+    keys.length !== 6
+    || new Set(keys).size !== 6
+    || [...selected].some((key) => !keys.includes(key))
+  ) {
+    throw new Error(`${context} itemOrder cannot be preserved for its selected 3+3 items.`);
+  }
+  return filtered.map(({ kind, id }) => ({ kind, id }));
+}
+
+function normalizeExistingTemplate(snapshot) {
+  const data = snapshot.data();
+  if (![0, 1, 2, 3].includes(data.difficulty)) return null;
+  const context = snapshot.ref.path;
+  if (
+    !Array.isArray(data.passageIds)
+    || !data.passageIds.every((id) => typeof id === 'string' && id.length > 0)
+    || !Array.isArray(data.questionIds)
+    || !data.questionIds.every((id) => typeof id === 'string' && id.length > 0)
+    || data.passageIds.length < 3
+    || data.questionIds.length < 3
+  ) {
+    throw new Error(`Cannot normalize ${context}; it must already reference at least three passages and questions.`);
+  }
+  const passageIds = data.passageIds.slice(0, 3);
+  const questionIds = data.questionIds.slice(0, 3);
+  if (new Set(passageIds).size !== 3 || new Set(questionIds).size !== 3) {
+    throw new Error(`Cannot normalize ${context}; its first three references must be unique.`);
+  }
+  const itemOrder = data.itemOrder === undefined
+    ? undefined
+    : filterItemOrder(data.itemOrder, passageIds, questionIds, context);
+  const normalizedData = {
+    difficulty: data.difficulty,
+    passageIds,
+    questionIds,
+    ...(itemOrder ? { itemOrder } : {}),
+  };
+  if (
+    arraysEqual(data.passageIds, passageIds)
+    && arraysEqual(data.questionIds, questionIds)
+    && JSON.stringify(data.itemOrder) === JSON.stringify(itemOrder)
+  ) {
+    return null;
+  }
+  return { collection: 'roundTemplates', id: snapshot.id, data: normalizedData };
+}
+
+function preserveExistingItemOrder(record, snapshot) {
+  if (!snapshot.exists || snapshot.data().itemOrder === undefined) return record;
+  return {
+    ...record,
+    data: {
+      ...record.data,
+      itemOrder: filterItemOrder(
+        snapshot.data().itemOrder,
+        record.data.passageIds,
+        record.data.questionIds,
+        snapshot.ref.path,
+      ),
+    },
+  };
 }
 
 async function buildLegacyCleanup(db) {
   const allTemplates = await db.collection('roundTemplates').get();
-  const expectedTemplateIds = new Set(rounds.map((round) =>
-    `speaking_v${round.variant}_d${round.difficulty}_${round.level}_template`,
-  ));
   const legacyTemplates = allTemplates.docs.filter((snapshot) =>
     legacyTemplateIds.includes(snapshot.id),
   );
-  const unexpectedTemplates = allTemplates.docs.filter((snapshot) => {
-    const data = snapshot.data();
-    return [1, 2, 3].includes(data.difficulty)
-      && !expectedTemplateIds.has(snapshot.id)
-      && !legacyTemplateIds.includes(snapshot.id);
-  });
-  if (unexpectedTemplates.length > 0) {
-    throw new Error(
-      `Unexpected difficulty 1–3 templates need review before replacement: `
-      + unexpectedTemplates.map((snapshot) => snapshot.id).join(', '),
-    );
-  }
-  const legacyItems = [];
 
   for (const templateSnapshot of legacyTemplates) {
     const data = templateSnapshot.data();
@@ -490,57 +483,128 @@ async function buildLegacyCleanup(db) {
     ) {
       throw new Error(`Refusing to delete malformed legacy template ${templateSnapshot.ref.path}.`);
     }
-
-    for (const id of data.passageIds) {
-      if (typeof id !== 'string') throw new Error(`Invalid passage reference in ${templateSnapshot.ref.path}.`);
-      legacyItems.push({ collection: 'readingPassages', id });
-    }
-    for (const id of data.questionIds) {
-      if (typeof id !== 'string') throw new Error(`Invalid question reference in ${templateSnapshot.ref.path}.`);
-      legacyItems.push({ collection: 'openEndedQuestions', id });
-    }
   }
 
-  const obsoleteTemplatePaths = new Set(legacyTemplates.map((template) => template.ref.path));
-  const newTemplatePaths = new Set(rounds.map((round) =>
-    `roundTemplates/speaking_v${round.variant}_d${round.difficulty}_${round.level}_template`,
-  ));
-  const retainedReferences = new Set();
-  for (const template of allTemplates.docs) {
-    if (obsoleteTemplatePaths.has(template.ref.path) || newTemplatePaths.has(template.ref.path)) continue;
-    const data = template.data();
-    if (Array.isArray(data.passageIds)) {
-      for (const id of data.passageIds) retainedReferences.add(`readingPassages/${id}`);
-    }
-    if (Array.isArray(data.questionIds)) {
-      for (const id of data.questionIds) retainedReferences.add(`openEndedQuestions/${id}`);
-    }
-  }
-
-  const itemReferences = legacyItems.map(({ collection, id }) => db.collection(collection).doc(id));
-  const itemSnapshots = await getSnapshots(db, itemReferences);
-  const deletions = legacyTemplates.map((template) => template.ref);
-  for (const snapshot of itemSnapshots) {
-    if (!snapshot.exists || retainedReferences.has(snapshot.ref.path)) continue;
-    if (snapshot.data().is_placeholder === true) deletions.push(snapshot.ref);
-  }
-  return { deletions, legacyTemplateCount: legacyTemplates.length };
+  return {
+    allTemplates: allTemplates.docs,
+    deletions: legacyTemplates.map((template) => template.ref),
+    legacyTemplateCount: legacyTemplates.length,
+  };
 }
 
-async function buildReplacementPlan(db, records) {
-  const references = records.map(({ collection, id }) => db.collection(collection).doc(id));
+async function validateTemplateSources(db, templates) {
+  const sourceMap = new Map();
+  for (const template of templates) {
+    const data = template.data;
+    if (![0, 1, 2, 3].includes(data.difficulty)) continue;
+    if (
+      !Array.isArray(data.passageIds)
+      || data.passageIds.length !== 3
+      || new Set(data.passageIds).size !== 3
+      || !Array.isArray(data.questionIds)
+      || data.questionIds.length !== 3
+      || new Set(data.questionIds).size !== 3
+    ) {
+      throw new Error(`roundTemplates/${template.id} must contain exactly three unique passage and question IDs.`);
+    }
+    for (const id of data.passageIds) {
+      const key = `readingPassages/${id}`;
+      const existing = sourceMap.get(key);
+      if (existing && existing.difficulty !== data.difficulty) {
+        throw new Error(`${key} is referenced by templates at different difficulty levels.`);
+      }
+      sourceMap.set(key, {
+        collection: 'readingPassages',
+        id,
+        difficulty: data.difficulty,
+      });
+    }
+    for (const id of data.questionIds) {
+      const key = `openEndedQuestions/${id}`;
+      const existing = sourceMap.get(key);
+      if (existing && existing.difficulty !== data.difficulty) {
+        throw new Error(`${key} is referenced by templates at different difficulty levels.`);
+      }
+      sourceMap.set(key, {
+        collection: 'openEndedQuestions',
+        id,
+        difficulty: data.difficulty,
+      });
+    }
+  }
+
+  const sourceRecords = [...sourceMap.values()];
+  const references = sourceRecords.map(({ collection, id }) => db.collection(collection).doc(id));
   const snapshots = await getSnapshots(db, references);
-  snapshots.forEach((snapshot, index) => checkManagedReplacement(records[index], snapshot));
+  snapshots.forEach((snapshot, index) => {
+    const record = sourceRecords[index];
+    if (!snapshot.exists) {
+      throw new Error(`Template references missing document ${record.collection}/${record.id}.`);
+    }
+    const data = snapshot.data();
+    const context = `${record.collection}/${record.id}`;
+    if (data.active_status !== true || data.difficulty !== record.difficulty) {
+      throw new Error(`${context} must be active and have difficulty ${record.difficulty}.`);
+    }
+    if (record.collection === 'readingPassages') {
+      assertLocalizedText(data.title, `${context} title`);
+      assertLocalizedText(data.passage, `${context} passage`);
+    } else {
+      assertLocalizedText(data.prompt, `${context} prompt`);
+      if (data.answerKeywords !== undefined) {
+        assertLocalizedKeywords(data.answerKeywords, `${context} answerKeywords`);
+      }
+      if (data.relevanceKeywords !== undefined) {
+        assertLocalizedKeywords(data.relevanceKeywords, `${context} relevanceKeywords`);
+      }
+    }
+  });
+  return sourceRecords.length;
+}
+
+async function buildReplacementPlan(db, records, templateIds) {
   const cleanup = await buildLegacyCleanup(db);
-  const operations = records.length + cleanup.deletions.length;
+  const expectedTemplateIds = new Set(templateIds);
+  const existingById = new Map(cleanup.allTemplates.map((snapshot) => [snapshot.id, snapshot]));
+  const requestedRecords = records.map((record) =>
+    preserveExistingItemOrder(
+      record,
+      existingById.get(record.id) ?? { exists: false },
+    ),
+  );
+  const normalizedRecords = cleanup.allTemplates
+    .filter((snapshot) =>
+      !legacyTemplateIds.includes(snapshot.id) && !expectedTemplateIds.has(snapshot.id),
+    )
+    .map(normalizeExistingTemplate)
+    .filter(Boolean);
+  const writeRecords = [...requestedRecords, ...normalizedRecords];
+  const references = writeRecords.map(({ collection, id }) => db.collection(collection).doc(id));
+  const snapshots = await getSnapshots(db, references);
+  snapshots.forEach((snapshot, index) => checkManagedReplacement(writeRecords[index], snapshot));
+
+  const recordsById = new Map(writeRecords.map((record) => [record.id, record]));
+  const finalTemplates = cleanup.allTemplates
+    .filter((snapshot) => !legacyTemplateIds.includes(snapshot.id))
+    .map((snapshot) => ({
+      id: snapshot.id,
+      data: recordsById.get(snapshot.id)?.data ?? snapshot.data(),
+    }));
+  for (const record of requestedRecords) {
+    if (!existingById.has(record.id)) finalTemplates.push({ id: record.id, data: record.data });
+  }
+  const sourceDocumentCount = await validateTemplateSources(db, finalTemplates);
+  const operations = writeRecords.length + cleanup.deletions.length;
   if (operations > 450) {
     throw new Error(`Replacement needs ${operations} writes; limit it to 450 operations per atomic batch.`);
   }
   return {
-    records,
+    records: writeRecords,
     deletions: cleanup.deletions,
     existingRecords: snapshots.filter((snapshot) => snapshot.exists).length,
     legacyTemplateCount: cleanup.legacyTemplateCount,
+    normalizedTemplateCount: normalizedRecords.length,
+    sourceDocumentCount,
   };
 }
 
@@ -554,26 +618,13 @@ async function verifyReplacement(db, records) {
     }
   }
 
-  const obsoleteTemplateRefs = legacyTemplateIds.map((id) =>
+  const legacyTemplateRefs = legacyTemplateIds.map((id) =>
     db.collection('roundTemplates').doc(id),
   );
-  const oldPlaceholderRefs = [];
-  for (let difficulty = 1; difficulty <= 3; difficulty++) {
-    for (let index = 1; index <= 3; index++) {
-      oldPlaceholderRefs.push(
-        db.collection('readingPassages').doc(`placeholder_d${difficulty}_passage_${index}`),
-      );
-    }
-    for (let index = 1; index <= 7; index++) {
-      oldPlaceholderRefs.push(
-        db.collection('openEndedQuestions').doc(`placeholder_d${difficulty}_question_${index}`),
-      );
-    }
-  }
-  const obsoleteSnapshots = await getSnapshots(db, [...obsoleteTemplateRefs, ...oldPlaceholderRefs]);
-  const remaining = obsoleteSnapshots.filter((snapshot) => snapshot.exists);
+  const legacySnapshots = await getSnapshots(db, legacyTemplateRefs);
+  const remaining = legacySnapshots.filter((snapshot) => snapshot.exists);
   if (remaining.length > 0) {
-    throw new Error(`Verification found obsolete placeholder documents: ${remaining.map((snapshot) => snapshot.ref.path).join(', ')}`);
+    throw new Error(`Verification found legacy templates: ${remaining.map((snapshot) => snapshot.ref.path).join(', ')}`);
   }
   const diagnosticTemplates = await db.collection('roundTemplates')
     .where('difficulty', '==', 0)
@@ -582,30 +633,45 @@ async function verifyReplacement(db, records) {
     throw new Error('Verification failed: no difficulty 0 diagnostic template remains.');
   }
   const allTemplates = await db.collection('roundTemplates').get();
-  const expectedTemplateIds = new Set(rounds.map((round) =>
-    `speaking_v${round.variant}_d${round.difficulty}_${round.level}_template`,
-  ));
-  const unexpectedTemplates = allTemplates.docs.filter((snapshot) => {
-    const data = snapshot.data();
-    return [1, 2, 3].includes(data.difficulty) && !expectedTemplateIds.has(snapshot.id);
-  });
-  if (unexpectedTemplates.length > 0) {
-    throw new Error(
-      `Verification found extra difficulty 1–3 templates: `
-      + unexpectedTemplates.map((snapshot) => snapshot.id).join(', '),
-    );
+  const verifiedTemplates = allTemplates.docs
+    .filter((snapshot) => [0, 1, 2, 3].includes(snapshot.data().difficulty))
+    .map((snapshot) => ({ id: snapshot.id, data: snapshot.data() }));
+  for (const template of verifiedTemplates) {
+    const data = template.data;
+    if (
+      !Array.isArray(data.passageIds)
+      || data.passageIds.length !== 3
+      || new Set(data.passageIds).size !== 3
+      || !Array.isArray(data.questionIds)
+      || data.questionIds.length !== 3
+      || new Set(data.questionIds).size !== 3
+    ) {
+      throw new Error(`Verification found a template without exactly three passages and questions: roundTemplates/${template.id}.`);
+    }
+    if (data.itemOrder !== undefined) {
+      const filtered = filterItemOrder(
+        data.itemOrder,
+        data.passageIds,
+        data.questionIds,
+        `roundTemplates/${template.id}`,
+      );
+      if (JSON.stringify(filtered) !== JSON.stringify(data.itemOrder)) {
+        throw new Error(`Verification found an invalid itemOrder in roundTemplates/${template.id}.`);
+      }
+    }
   }
+  const sourceDocumentCount = await validateTemplateSources(db, verifiedTemplates);
   console.log(
-    `Verified ${records.length} replacement documents, no legacy placeholders, `
-    + `and ${diagnosticTemplates.size} preserved diagnostic template(s).`,
+    `Verified ${records.length} generated templates and ${verifiedTemplates.length} total templates with 3 passages and 3 questions. `
+    + `All ${diagnosticTemplates.size} diagnostic template(s) and ${sourceDocumentCount} referenced passage/question documents remain available.`,
   );
 }
 
 async function run() {
   const mode = parseMode(process.argv.slice(2));
-  const { records } = buildRecords();
+  const { records, templateIds } = buildRecords();
   validateRecords(records);
-  console.log(`Validated ${records.length} replacement documents across ${rounds.length} rounds.`);
+  console.log(`Validated ${records.length} 3+3 template variations across ${rounds.length} source sets.`);
   if (mode === 'validate-only') {
     console.log('Validation-only mode: no Firestore connection or writes performed.');
     return;
@@ -623,25 +689,25 @@ async function run() {
     return;
   }
 
-  const plan = await buildReplacementPlan(db, records);
+  const plan = await buildReplacementPlan(db, records, templateIds);
 
-  console.log(`Found ${plan.existingRecords} managed documents eligible for replacement.`);
-  console.log(`Found ${plan.legacyTemplateCount} obsolete level 1–3 placeholder templates.`);
-  console.log(`The cleanup will remove ${plan.deletions.length} legacy template/unused placeholder documents.`);
+  console.log(`Found ${plan.existingRecords} existing managed templates and ${plan.normalizedTemplateCount} other templates to normalize.`);
+  console.log(`Validated ${plan.sourceDocumentCount} existing passage/question documents; none will be modified or deleted.`);
+  console.log(`The operation will remove ${plan.deletions.length} legacy template document(s) only.`);
   if (mode === 'dry-run') {
-    console.log('Dry run complete. Firestore was not modified. Use --write to replace the data.');
+    console.log('Dry run complete. Firestore was not modified. Use --write to update templates.');
     return;
   }
 
   const batch = db.batch();
   for (const { collection, id, data } of plan.records) {
-    batch.set(db.collection(collection).doc(id), data);
+    batch.set(db.collection(collection).doc(id), data, { merge: true });
   }
   for (const reference of plan.deletions) batch.delete(reference);
   await batch.commit();
   console.log(
-    `Replaced ${plan.records.length} documents and removed ${plan.deletions.length} obsolete placeholders. `
-    + 'Difficulty 0 diagnostic data was preserved.',
+    `Updated ${plan.records.length} round templates and removed ${plan.deletions.length} legacy template document(s). `
+    + 'No reading passage or open-ended question documents were modified or deleted.',
   );
 }
 

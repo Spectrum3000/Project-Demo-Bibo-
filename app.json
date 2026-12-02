@@ -15,7 +15,8 @@
             "com.google.android.googlequicksearchbox"
           ]
         }
-      ]
+      ],
+      "expo-font"
     ],
     "android": {
       "package": "com.bibo.speakingpractice"
