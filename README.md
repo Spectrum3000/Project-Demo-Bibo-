@@ -22,7 +22,7 @@ Expo starts from `index.ts` and renders `App.tsx`. The source is organized with 
 - `src/models/scoring.ts` - read-aloud word matching, vocabulary, interaction, and difficulty adaptation
 - `src/views/AppView.tsx` - welcome, dashboard, exercise list, practice, diagnostic/results, and account UI
 
-The app supports English (`en-PH`) and Filipino (`fil-PH`) recognition, interim transcripts, replayable spoken prompts, and child-friendly scoring results. The native speech service may require network access or a downloaded language model depending on the device.
+The app's UI currently defaults to English; Filipino translations and recognition support remain in the code, while the language selector is temporarily hidden. The app supports interim transcripts, replayable spoken prompts, and child-friendly scoring results. The native speech service may require network access or a downloaded language model depending on the device.
 
 Each passage and open-ended question has its own result screen before the learner continues. The Exercises tab shows the active quest and quests completed during the current app session, with expandable progress and result details; this history is in memory only and is not saved across app restarts.
 

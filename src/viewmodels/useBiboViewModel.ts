@@ -165,7 +165,7 @@ export function useBiboViewModel() {
   async function startRound(template?: RoundTemplate) {
     if (isLoadingRound) return;
     if (isRecording || isRecognitionStopping) {
-      setMessage('Wait for speech recognition to stop before starting a new round.');
+      setMessage('Wait for speech recognition to stop before starting a new quest.');
       return;
     }
     Speech.stop();
@@ -195,7 +195,7 @@ export function useBiboViewModel() {
       setScreen(partForItem(loadedRound.items[0]) === 'passage' ? 'passage' : 'question');
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown Firestore error.';
-      setMessage(`Could not load a round: ${detail}`);
+      setMessage(`Could not load a quest: ${detail}`);
     } finally {
       setIsLoadingRound(false);
     }
@@ -301,6 +301,8 @@ export function useBiboViewModel() {
 
   function finishCurrentItem() {
     if (!round || !currentItem || isRecording || isRecognitionStopping || screen === 'itemResults') return;
+    Speech.stop();
+    setIsSpeaking(false);
     const itemKey = `${round.id}:${itemIndex}`;
     if (finishedItemKey.current === itemKey) return;
     finishedItemKey.current = itemKey;
@@ -399,10 +401,10 @@ export function useBiboViewModel() {
       ? Math.max(1, Math.ceil(summary.vocabularyAverage.vocab_score * 100 / 20))
       : null;
     const feedback = stars === null
-      ? language === 'en' ? 'Round complete!' : 'Tapos na ang round!'
+      ? language === 'en' ? 'Quest complete!' : 'Tapos na ang quest!'
       : language === 'en'
-        ? `Round complete! You earned ${stars} ${stars === 1 ? 'star' : 'stars'}.`
-        : `Tapos na ang round! Nakakuha ka ng ${stars} na bituin.`;
+        ? `Quest complete! You earned ${stars} ${stars === 1 ? 'star' : 'stars'}.`
+        : `Tapos na ang quest! Nakakuha ka ng ${stars} na bituin.`;
     Speech.speak(feedback, {
       language: language === 'en' ? 'en-PH' : 'fil-PH',
       onDone: () => setIsSpeaking(false),
@@ -430,8 +432,8 @@ export function useBiboViewModel() {
       }
       const placement = difficultyLabels[nextDifficulty][language];
       return language === 'en'
-        ? `Your diagnostic places you at ${placement}. Your next round will use this level.`
-        : `Itinalaga ka ng diagnostic sa antas na ${placement}. Gagamitin ang antas na ito sa susunod na round.`;
+        ? `Your diagnostic places you at ${placement}. Your next quest will use this level.`
+        : `Itinalaga ka ng diagnostic sa antas na ${placement}. Gagamitin ang antas na ito sa susunod na quest.`;
     }
     if (nextDifficulty > completedDifficulty) {
       return language === 'en'
@@ -440,8 +442,8 @@ export function useBiboViewModel() {
     }
     if (nextDifficulty < completedDifficulty) {
       return language === 'en'
-        ? `Your next round moves to ${difficultyLabels[nextDifficulty].en} for more support.`
-        : `Lilipat sa ${difficultyLabels[nextDifficulty].fil} ang susunod na round para sa dagdag na gabay.`;
+        ? `Your next quest moves to ${difficultyLabels[nextDifficulty].en} for more support.`
+        : `Lilipat sa ${difficultyLabels[nextDifficulty].fil} ang susunod na quest para sa dagdag na gabay.`;
     }
     return language === 'en'
       ? `Keep practicing at ${difficultyLabels[nextDifficulty].en}.`

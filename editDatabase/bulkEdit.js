@@ -26,22 +26,22 @@ const rounds = [
       {
         title: localized("Maya's Blue Kite", 'Ang Asul na Saranggola ni Maya'),
         passage: localized(
-          'Maya has a blue kite. She goes to the park with her brother. The wind lifts the kite. Maya holds the string while her brother runs.',
-          'May asul na saranggola si Maya. Pumunta siya sa parke kasama ang kapatid niya. Itinaas ng hangin ang saranggola. Hinawakan ni Maya ang pisi habang tumatakbo ang kapatid niya.',
+          'Maya has a blue kite. She flies it in the park with her brother.',
+          'May asul na saranggola si Maya. Pinalipad niya ito sa parke kasama ang kapatid niya.',
         ),
       },
       {
         title: localized("Piko's Little Plant", 'Maliit na Halaman ni Piko'),
         passage: localized(
-          'Piko plants a bean seed in a small pot. He puts the pot by a sunny window. Every morning, he gives the seed water. Soon, a green shoot appears.',
-          'Nagtanim si Piko ng buto ng monggo sa maliit na paso. Inilagay niya ang paso sa tabi ng maaraw na bintana. Tuwing umaga, dinidiligan niya ang buto. Di nagtagal, may sumibol na berdeng usbong.',
+          'Piko plants a bean seed in a pot. He waters it each morning.',
+          'Nagtanim si Piko ng buto ng monggo sa paso. Dinidiligan niya ito tuwing umaga.',
         ),
       },
       {
         title: localized('A Warm Lunch', 'Mainit na Baon'),
         passage: localized(
-          'Nena puts rice and a mango in a lunch box. She takes it to her father at work. He smiles and shares the mango with Nena.',
-          'Naglagay si Nena ng kanin at mangga sa kahon ng baon. Dinala niya ito sa tatay niya sa trabaho. Ngumiti ang tatay niya at pinagsaluhan nila ang mangga.',
+          'Nena packs rice and a mango. She brings the lunch box to her father at work.',
+          'Nagbaon si Nena ng kanin at mangga. Dinala niya ang baon sa tatay niya sa trabaho.',
         ),
       },
     ],
@@ -63,22 +63,22 @@ const rounds = [
       {
         title: localized('Ben and the Yellow Duck', 'Si Ben at ang Dilaw na Bibe'),
         passage: localized(
-          'Ben and Ana visit a pond. They see a small yellow duck. It swims near the reeds. Ben waves while Ana takes a photo.',
-          'Pumunta sina Ben at Ana sa lawa. Nakakita sila ng maliit na dilaw na bibe. Lumangoy ito malapit sa mga tambo. Kumaway si Ben habang kumukuha ng litrato si Ana.',
+          'Ben and Ana see a yellow duck at the pond. It swims near the reeds.',
+          'Nakakita sina Ben at Ana ng dilaw na bibe sa lawa. Lumangoy ito malapit sa mga tambo.',
         ),
       },
       {
         title: localized("Lio's Green Cup", 'Ang Berdeng Tasa ni Lio'),
         passage: localized(
-          'Lio has a green cup. He drinks water after playing. He washes the cup and puts it on the table.',
-          'May berdeng tasa si Lio. Umiinom siya ng tubig pagkatapos maglaro. Hinuhugasan niya ang tasa at inilalagay sa mesa.',
+          'Lio has a green cup. He drinks water after playing.',
+          'May berdeng tasa si Lio. Umiinom siya ng tubig pagkatapos maglaro.',
         ),
       },
       {
         title: localized('The Little Dog', 'Ang Maliit na Aso'),
         passage: localized(
-          'A little dog sits by the gate. Rafi gives it a bowl of water. The dog wags its tail and follows Rafi home.',
-          'Umupo ang isang maliit na aso sa tabi ng tarangkahan. Binigyan ito ni Rafi ng isang mangkok ng tubig. Ikinawag ng aso ang buntot nito at sumunod kay Rafi pauwi.',
+          'A little dog sits by the gate. Rafi gives it water, and it follows him home.',
+          'May maliit na aso sa tabi ng tarangkahan. Binigyan ito ni Rafi ng tubig at sumunod ito sa kanya pauwi.',
         ),
       },
     ],
