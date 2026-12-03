@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Speech from 'expo-speech';
+import { Platform } from 'react-native';
 import {
   difficultyLabels,
   type Difficulty,
@@ -36,6 +37,10 @@ type RecognitionErrorEvent = {
 type SpeechRecognitionModule = {
   isRecognitionAvailable: () => boolean;
   requestPermissionsAsync: () => Promise<{ granted: boolean }>;
+  getSpeechRecognitionServices: () => string[];
+  getSupportedLocales: (options: {
+    androidRecognitionServicePackage?: string;
+  }) => Promise<{ locales: string[]; installedLocales: string[] }>;
   start: (options: Record<string, unknown>) => void;
   stop: () => void;
 };
@@ -233,6 +238,65 @@ export function useBiboViewModel() {
         setMessage('Allow microphone and speech recognition access to begin.');
         return;
       }
+      const recognitionOptions: Record<string, unknown> = {
+        lang: language === 'en' ? 'en-PH' : 'fil-PH',
+        interimResults: true,
+        continuous: true,
+        maxAlternatives: 1,
+        addsPunctuation: true,
+        contextualStrings: ['um', 'umm', 'uh', 'uhm', 'hmm', 'ano', 'kasi', 'like', 'then', 'but', 'because', 'tapos', 'pero', 'kaya'],
+      };
+      let recognitionNotice = '';
+      if (Platform.OS === 'android') {
+        if (Number(Platform.Version) < 34) {
+          recognitionNotice = 'Bilingual recognition needs Android 14 or newer; recognizing the selected language only.';
+        } else {
+          const recognitionService = 'com.google.android.as';
+          try {
+            const services = ExpoSpeechRecognitionModule.getSpeechRecognitionServices();
+            if (!services.includes(recognitionService)) {
+              recognitionNotice = 'Google on-device speech recognition is unavailable; recognizing the selected language only.';
+            } else {
+              const { locales, installedLocales } =
+                await ExpoSpeechRecognitionModule.getSupportedLocales({
+                  androidRecognitionServicePackage: recognitionService,
+                });
+              const normalizedLocales = new Set(locales.map((locale) => locale.toLowerCase()));
+              const normalizedInstalledLocales = new Set(
+                installedLocales.map((locale) => locale.toLowerCase()),
+              );
+              const requiredLocales = ['en-PH', 'fil-PH'];
+              const unsupportedLocales = requiredLocales.filter(
+                (locale) => !normalizedLocales.has(locale.toLowerCase()),
+              );
+              const uninstalledLocales = requiredLocales.filter((locale) => (
+                normalizedLocales.has(locale.toLowerCase())
+                && !normalizedInstalledLocales.has(locale.toLowerCase())
+              ));
+              if (unsupportedLocales.length > 0) {
+                recognitionNotice = 'This device does not support both English (Philippines) and Filipino for Google on-device recognition; recognizing the selected language only.';
+              } else if (uninstalledLocales.length > 0) {
+                recognitionNotice = 'Download the English (Philippines) and Filipino speech models for Google on-device recognition; recognizing the selected language only.';
+              } else {
+                recognitionOptions.androidRecognitionServicePackage = recognitionService;
+                recognitionOptions.requiresOnDeviceRecognition = true;
+                recognitionOptions.androidIntentOptions = {
+                  EXTRA_ENABLE_LANGUAGE_DETECTION: true,
+                  EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced',
+                  EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES: requiredLocales,
+                  EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: requiredLocales,
+                };
+              }
+            }
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : 'Unknown support-check error.';
+            recognitionNotice = `Could not verify bilingual speech support (${detail}); recognizing the selected language only.`;
+          }
+        }
+      } else {
+        recognitionNotice = 'Bilingual speech switching is currently supported only on compatible Android devices; recognizing the selected language only.';
+      }
+      if (recognitionNotice) setMessage(recognitionNotice);
       activePart.current = part;
       startedAt.current = Date.now();
       setCurrentTranscript('');
@@ -240,14 +304,7 @@ export function useBiboViewModel() {
       setRecognitionUnavailable(false);
       setIsRecognitionStopping(false);
       setIsRecording(true);
-      ExpoSpeechRecognitionModule.start({
-        lang: language === 'en' ? 'en-PH' : 'fil-PH',
-        interimResults: true,
-        continuous: true,
-        maxAlternatives: 1,
-        addsPunctuation: true,
-        contextualStrings: ['um', 'umm', 'uh', 'uhm', 'hmm', 'ano', 'kasi', 'like', 'then', 'but', 'because', 'tapos', 'pero', 'kaya'],
-      });
+      ExpoSpeechRecognitionModule.start(recognitionOptions);
     } catch {
       activePart.current = null;
       startedAt.current = 0;
@@ -333,8 +390,16 @@ export function useBiboViewModel() {
           answerKeywords,
           targetLanguage,
           {
-            english: [currentItem.content.prompt.en, currentItem.content.hints?.en ?? ''],
-            filipino: [currentItem.content.prompt.fil, currentItem.content.hints?.fil ?? ''],
+            english: [
+              currentItem.content.prompt.en,
+              currentItem.content.hints?.en ?? '',
+              ...(currentItem.content.answerKeywords?.en ?? []),
+            ],
+            filipino: [
+              currentItem.content.prompt.fil,
+              currentItem.content.hints?.fil ?? '',
+              ...(currentItem.content.answerKeywords?.fil ?? []),
+            ],
           },
         );
       }

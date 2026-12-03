@@ -12,18 +12,31 @@
           "microphonePermission": "Allow BIBO to use the microphone for speaking practice.",
           "speechRecognitionPermission": "Allow BIBO to transcribe your speaking practice.",
           "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox"
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
           ]
         }
       ],
       "expo-font"
     ],
     "android": {
-      "package": "com.bibo.speakingpractice"
+      "package": "com.bibo.speakingpractice",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.bibo.speakingpractice",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow BIBO to transcribe your speaking practice.",
+        "NSMicrophoneUsageDescription": "Allow BIBO to use the microphone for speaking practice."
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "26c84f4f-d763-4ad6-9bc0-17ba7d4bb242"
+      }
     }
   }
 }
