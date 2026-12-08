@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   Image,
   Pressable,
+  ScrollView,
   View,
   useWindowDimensions,
   type ImageSourcePropType,
@@ -295,9 +296,15 @@ export default function PracticeScreen({
               <Text style={styles.transcriptLabel}>
                 {english ? 'I HEARD' : 'NARINIG KO'}
               </Text>
-              <Text style={styles.transcriptText} numberOfLines={2}>
-                {transcript || (english ? 'Speech recognition is unavailable.' : 'Hindi available ang pagkilala sa pagsasalita.')}
-              </Text>
+              <ScrollView
+                style={[styles.transcriptScroll, compactLayout && styles.transcriptScrollCompact]}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+              >
+                <Text style={styles.transcriptText}>
+                  {transcript || (english ? 'Speech recognition is unavailable.' : 'Hindi available ang pagkilala sa pagsasalita.')}
+                </Text>
+              </ScrollView>
             </View>
           )}
           <Text style={[styles.hint, !passagePart && styles.questionHint, compactLayout && styles.practiceHintCompact]}>

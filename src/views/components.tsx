@@ -144,7 +144,10 @@ export function PrimaryButton({
   );
 }
 export function formatTime(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+  const tenths = Math.max(0, Math.round(seconds * 10));
+  const minutes = Math.floor(tenths / 600);
+  const remainder = tenths % 600;
+  const wholeSeconds = Math.floor(remainder / 10);
+  const fractionalSecond = remainder % 10;
+  return `${String(minutes).padStart(2, '0')}:${String(wholeSeconds).padStart(2, '0')}.${fractionalSecond}`;
 }

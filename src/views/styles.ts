@@ -118,6 +118,14 @@ export const styles = StyleSheet.create({
   transcriptCardCompact: {
     padding: 8,
   },
+  transcriptScroll: {
+    maxHeight: 128,
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  transcriptScrollCompact: {
+    maxHeight: 92,
+  },
   questionIllustrationCompact: {
     height: 72,
     marginBottom: 6,
@@ -1864,15 +1872,6 @@ export const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '700',
-  },
-  listenAgain: {
-    alignSelf: 'flex-start',
-    marginTop: 9,
-  },
-  listenAgainText: {
-    color: colors.purple,
-    fontSize: 11,
-    fontWeight: '900',
   },
   signalCard: {
     gap: 6,

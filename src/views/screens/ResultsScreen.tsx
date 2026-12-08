@@ -12,7 +12,6 @@ export default function ResultsScreen({
   nextDifficulty,
   adaptiveHint,
   difficultyLabel,
-  onPlayAnswer,
   onNext,
 }: {
   language: Language;
@@ -21,7 +20,6 @@ export default function ResultsScreen({
   nextDifficulty: Difficulty;
   adaptiveHint: string;
   difficultyLabel: (level: Difficulty) => string;
-  onPlayAnswer: (text: string) => void;
   onNext: () => void;
 }) {
   const english = language === 'en';
@@ -224,9 +222,9 @@ export default function ResultsScreen({
           </Text>
           <Text style={styles.signalText}>
             {english ? 'Answer time: ' : 'Oras ng pagsagot: '}
-            {formatTime(Math.round(answerDuration))}
+            {formatTime(answerDuration)}
             {english ? ' · reading time: ' : ' · oras ng pagbasa: '}
-            {formatTime(Math.round(readingDuration))}
+            {formatTime(readingDuration)}
           </Text>
           <Text style={styles.disclosureTitle}>
             {english ? 'Question answers' : 'Mga sagot sa tanong'}
@@ -237,13 +235,6 @@ export default function ResultsScreen({
               <Text style={styles.answerDetailText}>
                 {item.transcript || (english ? 'No words were recognized.' : 'Walang salitang nakilala.')}
               </Text>
-              {!!item.transcript && (
-                <Pressable onPress={() => onPlayAnswer(item.transcript)} style={styles.listenAgain}>
-                  <Text style={styles.listenAgainText}>
-                    {english ? '🔊 Listen again' : '🔊 Pakinggan muli'}
-                  </Text>
-                </Pressable>
-              )}
             </View>
           ))}
           <Text style={styles.feedbackText}>{adaptiveHint}</Text>

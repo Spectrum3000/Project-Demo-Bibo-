@@ -26,6 +26,7 @@ import {
 import { loadRound, loadRoundTemplates } from '../services/exercises';
 
 type RecognitionResultEvent = {
+  isFinal: boolean;
   results: Array<{ transcript: string }>;
 };
 
@@ -85,6 +86,30 @@ function partForItem(item: RoundItem): Part {
   return item.kind === 'readingPassage' ? 'passage' : 'question';
 }
 
+type RecognitionLocale = {
+  requested: string;
+  languageCodes: string[];
+};
+
+const recognitionLocales: RecognitionLocale[] = [
+  { requested: 'en-PH', languageCodes: ['en'] },
+  { requested: 'fil-PH', languageCodes: ['fil', 'tl'] },
+];
+
+function localeForLanguage(locales: string[], language: RecognitionLocale): string | undefined {
+  const normalize = (locale: string) => locale.replace(/_/g, '-').toLowerCase();
+  const matchingLocales = locales.filter((locale) => (
+    language.languageCodes.includes(normalize(locale).split('-')[0])
+  ));
+  return matchingLocales.find((locale) => (
+    normalize(locale) === normalize(language.requested)
+  )) ?? matchingLocales[0];
+}
+
+function appendTranscript(base: string, addition: string): string {
+  return [base.trim(), addition.trim()].filter(Boolean).join(' ');
+}
+
 export function useBiboViewModel() {
   const [screen, setScreen] = useState<Screen>('welcome');
   const [language, setLanguage] = useState<Language>('en');
@@ -111,6 +136,9 @@ export function useBiboViewModel() {
   const [message, setMessage] = useState('');
   const activePart = useRef<Part | null>(null);
   const startedAt = useRef(0);
+  const durationBase = useRef(0);
+  const currentTranscriptRef = useRef('');
+  const transcriptBase = useRef('');
   const finishedItemKey = useRef<string | null>(null);
   const continuedItemKey = useRef<string | null>(null);
 
@@ -126,20 +154,27 @@ export function useBiboViewModel() {
   useEffect(() => {
     if (!isRecording) return undefined;
     const timer = setInterval(() => {
-      setCurrentDuration((Date.now() - startedAt.current) / 1000);
+      setCurrentDuration(durationBase.current + (Date.now() - startedAt.current) / 1000);
     }, 250);
     return () => clearInterval(timer);
   }, [isRecording]);
 
   nativeUseSpeechRecognitionEvent('result', (event) => {
     if (!event || !('results' in event) || !activePart.current) return;
-    setCurrentTranscript(event.results.map((result) => result.transcript).join(' ').trim());
+    const recognizedText = event.results.map((result) => result.transcript).join(' ').trim();
+    const transcript = appendTranscript(transcriptBase.current, recognizedText);
+    if (event.isFinal) transcriptBase.current = transcript;
+    currentTranscriptRef.current = transcript;
+    setCurrentTranscript(transcript);
+    if (recognizedText) setMessage('');
   });
 
   nativeUseSpeechRecognitionEvent('error', (event) => {
     if (!event || !('error' in event)) return;
     if (startedAt.current !== 0) {
-      setCurrentDuration(Math.max((Date.now() - startedAt.current) / 1000, 1));
+      const duration = durationBase.current + (Date.now() - startedAt.current) / 1000;
+      durationBase.current = duration;
+      setCurrentDuration(duration);
     }
     startedAt.current = 0;
     activePart.current = null;
@@ -159,7 +194,9 @@ export function useBiboViewModel() {
 
   nativeUseSpeechRecognitionEvent('end', () => {
     if (startedAt.current !== 0) {
-      setCurrentDuration(Math.max((Date.now() - startedAt.current) / 1000, 1));
+      const duration = durationBase.current + (Date.now() - startedAt.current) / 1000;
+      durationBase.current = duration;
+      setCurrentDuration(duration);
     }
     startedAt.current = 0;
     activePart.current = null;
@@ -193,7 +230,10 @@ export function useBiboViewModel() {
       setItemResults([]);
       setCurrentItemResult(null);
       setRoundSummary(null);
+      currentTranscriptRef.current = '';
+      transcriptBase.current = '';
       setCurrentTranscript('');
+      durationBase.current = 0;
       setCurrentDuration(0);
       setRecognitionUnavailable(false);
       setRoundNumber((current) => current + 1);
@@ -261,23 +301,24 @@ export function useBiboViewModel() {
                 await ExpoSpeechRecognitionModule.getSupportedLocales({
                   androidRecognitionServicePackage: recognitionService,
                 });
-              const normalizedLocales = new Set(locales.map((locale) => locale.toLowerCase()));
-              const normalizedInstalledLocales = new Set(
-                installedLocales.map((locale) => locale.toLowerCase()),
-              );
-              const requiredLocales = ['en-PH', 'fil-PH'];
-              const unsupportedLocales = requiredLocales.filter(
-                (locale) => !normalizedLocales.has(locale.toLowerCase()),
-              );
-              const uninstalledLocales = requiredLocales.filter((locale) => (
-                normalizedLocales.has(locale.toLowerCase())
-                && !normalizedInstalledLocales.has(locale.toLowerCase())
+              const supportedLocales = recognitionLocales.map((locale) => (
+                localeForLanguage(locales, locale)
               ));
-              if (unsupportedLocales.length > 0) {
+              const installedRecognitionLocales = recognitionLocales.map((locale) => (
+                localeForLanguage(installedLocales, locale)
+              ));
+              const selectedLocaleIndex = language === 'en' ? 0 : 1;
+              recognitionOptions.lang = installedRecognitionLocales[selectedLocaleIndex]
+                ?? supportedLocales[selectedLocaleIndex]
+                ?? recognitionOptions.lang;
+              if (supportedLocales.some((locale) => !locale)) {
                 recognitionNotice = 'This device does not support both English (Philippines) and Filipino for Google on-device recognition; recognizing the selected language only.';
-              } else if (uninstalledLocales.length > 0) {
+              } else if (installedRecognitionLocales.some((locale) => !locale)) {
                 recognitionNotice = 'Download the English (Philippines) and Filipino speech models for Google on-device recognition; recognizing the selected language only.';
               } else {
+                const requiredLocales = installedRecognitionLocales.filter(
+                  (locale): locale is string => locale !== undefined,
+                );
                 recognitionOptions.androidRecognitionServicePackage = recognitionService;
                 recognitionOptions.requiresOnDeviceRecognition = true;
                 recognitionOptions.androidIntentOptions = {
@@ -299,8 +340,8 @@ export function useBiboViewModel() {
       if (recognitionNotice) setMessage(recognitionNotice);
       activePart.current = part;
       startedAt.current = Date.now();
-      setCurrentTranscript('');
-      setCurrentDuration(0);
+      durationBase.current = currentDuration;
+      transcriptBase.current = currentTranscriptRef.current;
       setRecognitionUnavailable(false);
       setIsRecognitionStopping(false);
       setIsRecording(true);
@@ -317,7 +358,8 @@ export function useBiboViewModel() {
 
   function stopRecording() {
     if (!isRecording) return;
-    const duration = Math.max((Date.now() - startedAt.current) / 1000, 1);
+    const duration = durationBase.current + (Date.now() - startedAt.current) / 1000;
+    durationBase.current = duration;
     setCurrentDuration(duration);
     setIsRecording(false);
     setIsRecognitionStopping(true);
@@ -425,7 +467,10 @@ export function useBiboViewModel() {
       const nextItem = round.items[nextIndex];
       setItemIndex(nextIndex);
       setCurrentItemResult(null);
+      currentTranscriptRef.current = '';
+      transcriptBase.current = '';
       setCurrentTranscript('');
+      durationBase.current = 0;
       setCurrentDuration(0);
       setRecognitionUnavailable(false);
       setScreen(partForItem(nextItem) === 'passage' ? 'passage' : 'question');
@@ -530,7 +575,10 @@ export function useBiboViewModel() {
     setLanguage(next);
     if (screen === 'passage' || screen === 'question') {
       activePart.current = null;
+      currentTranscriptRef.current = '';
+      transcriptBase.current = '';
       setCurrentTranscript('');
+      durationBase.current = 0;
       setCurrentDuration(0);
       setRecognitionUnavailable(false);
       setMessage('');

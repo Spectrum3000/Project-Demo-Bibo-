@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { type Language } from '../../models/prompts';
 import type { RoundItemResult } from '../../models/rounds';
 import { BiboFace, PrimaryButton, Text } from '../components';
@@ -11,7 +11,6 @@ export default function ExerciseResultScreen({
   totalItems,
   isLastItem,
   passageText,
-  onPlayAnswer,
   onNext,
 }: {
   language: Language;
@@ -20,7 +19,6 @@ export default function ExerciseResultScreen({
   totalItems: number;
   isLastItem: boolean;
   passageText: string;
-  onPlayAnswer: (text: string) => void;
   onNext: () => void;
 }) {
   const english = language === 'en';
@@ -101,13 +99,6 @@ export default function ExerciseResultScreen({
                 : english ? 'You can try speaking again in another exercise.' : 'Maaari kang sumubok magsalita muli sa ibang pagsasanay.'}
             </Text>
           </View>
-          {!!result.transcript && (
-            <Pressable onPress={() => onPlayAnswer(result.transcript)} style={styles.listenAgain}>
-              <Text style={styles.listenAgainText}>
-                {english ? '🔊 Listen again' : '🔊 Pakinggan muli'}
-              </Text>
-            </Pressable>
-          )}
         </View>
       )}
 

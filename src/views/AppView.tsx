@@ -120,7 +120,6 @@ function BiboApp() {
           passageText={vm.currentItem.kind === 'readingPassage'
             ? vm.currentItem.content.passage[vm.language]
             : ''}
-          onPlayAnswer={vm.playText}
           onNext={vm.continueAfterItemResult}
         />
       )}
@@ -133,7 +132,6 @@ function BiboApp() {
           nextDifficulty={vm.nextDifficulty}
           adaptiveHint={vm.adaptiveHint}
           difficultyLabel={vm.localizedDifficulty}
-          onPlayAnswer={vm.playText}
           onNext={vm.goHome}
         />
       )}
